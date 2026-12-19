@@ -39,6 +39,8 @@ public class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
     private File currentDir;
+    private boolean linuxMode = false;
+    private String linuxCwd = "/root";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -115,7 +117,8 @@ public class MainActivity extends Activity {
     }
 
     private void prompt() {
-        status.setText(currentDir.getAbsolutePath() + "  |  Android UID (no root)");
+        if (linuxMode) status.setText("Debian " + linuxCwd + "  |  PRoot (no Android root)");
+        else status.setText(currentDir.getAbsolutePath() + "  |  Android UID (no root)");
     }
 
     private void submit() {
@@ -131,10 +134,41 @@ public class MainActivity extends Activity {
             return;
         }
         if (command.equals("help")) {
-            print("Commands:\n  help          Show this help\n  clear         Clear terminal\n  pwd           Show current directory\n  cd [path]     Change directory\n  ai [prompt]   Ask configured Ollama model\n  python       Open Python console\n  python file.py  Run a Python script\n  python -c CODE  Run Python code\n  pip list     List bundled Python packages\n  pip show NAME  Show package details\n  settings     Configure Ollama connection\n\nPython 3.13 is embedded. Shell commands use Android /system/bin/sh; a full Linux distro/package manager is not included yet.");
+            print("Commands:\n  help              Show this help\n  clear             Clear terminal\n  pwd / cd          Directory shortcuts\n  linux install     Download and install Debian Bookworm\n  linux status      Show Linux engine status\n  linux start       Run subsequent commands in Debian\n  linux stop        Return to Android shell\n  linux run CMD     Run one command in Debian\n  ai PROMPT         Ask configured Ollama model\n  python            Open embedded Python console (Android mode)\n  python file.py    Run embedded Python script\n  pip list          List bundled Python packages\n  settings          Configure Ollama connection\n\nLinux uses PRoot without Android root. Debian packages are installed with apt inside Linux mode. Embedded Python 3.13 remains available in Android mode.");
             return;
         }
         if (command.equals("settings")) { showSettings(); return; }
+        if (command.equals("linux") || command.equals("linux status")) {
+            print("Debian: " + (LinuxEnvironment.isInstalled(this) ? "installed" : "not installed") + "\nMode: " + (linuxMode ? "Linux" : "Android") + "\nUse linux install, then linux start.");
+            return;
+        }
+        if (command.equals("linux install")) { installLinux(); return; }
+        if (command.equals("linux start")) {
+            if (!LinuxEnvironment.isInstalled(this)) { print("Debian is not installed. Run: linux install"); return; }
+            linuxMode = true; linuxCwd = "/root";
+            print("Debian mode enabled. Commands now run inside Debian. Type linux stop to return to Android shell.");
+            prompt(); return;
+        }
+        if (command.equals("linux stop")) {
+            linuxMode = false;
+            print("Returned to Android shell.");
+            prompt(); return;
+        }
+        if (command.startsWith("linux run ")) {
+            runLinuxCommand(command.substring(10).trim(), "/root");
+            return;
+        }
+        if (linuxMode) {
+            if (command.equals("pwd")) { print(linuxCwd); return; }
+            if (command.equals("cd") || command.startsWith("cd ")) {
+                String target = command.length() > 2 ? command.substring(2).trim() : "/root";
+                linuxCwd = resolveLinuxPath(target, linuxCwd);
+                print(linuxCwd);
+                return;
+            }
+            runLinuxCommand(command, linuxCwd);
+            return;
+        }
         if (command.equals("pwd")) { print(currentDir.getAbsolutePath()); return; }
         if (command.equals("cd") || command.startsWith("cd ")) {
             String target = command.length() > 2 ? command.substring(2).trim() : "";
@@ -244,7 +278,57 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void installLinux() {
+        if (LinuxEnvironment.isInstalled(this)) { print("Debian is already installed."); return; }
+        status.setText("Installing Debian…");
+        print("Starting Debian installation. Keep the app open and allow several minutes; the root filesystem needs several hundred MB of free storage.");
+        worker.execute(() -> {
+            String result;
+            try {
+                LinuxEnvironment.install(this, message -> runOnUiThread(() -> { status.setText(message); print("[Linux] " + message); }));
+                result = "Debian installation completed. Run linux start, then apt update.";
+            } catch (Exception e) { result = "Debian installation failed: " + e.getMessage(); }
+            final String output = result;
+            runOnUiThread(() -> { print(output); prompt(); });
+        });
+    }
+
+    private String resolveLinuxPath(String target, String base) {
+        if (target.isEmpty() || target.equals("~")) target = "/root";
+        else if (target.startsWith("~/")) target = "/root/" + target.substring(2);
+        else if (!target.startsWith("/")) target = base + "/" + target;
+        java.util.ArrayDeque<String> parts = new java.util.ArrayDeque<>();
+        for (String part : target.split("/")) {
+            if (part.isEmpty() || part.equals(".")) continue;
+            if (part.equals("..")) { if (!parts.isEmpty()) parts.removeLast(); }
+            else parts.addLast(part);
+        }
+        StringBuilder path = new StringBuilder("/");
+        for (String part : parts) { if (path.length() > 1) path.append("/"); path.append(part); }
+        return path.toString();
+    }
+
+    private void runLinuxCommand(String command, String workingDirectory) {
+        if (!LinuxEnvironment.isInstalled(this)) { print("Debian is not installed. Run: linux install"); return; }
+        status.setText("Running in Debian…");
+        worker.execute(() -> {
+            StringBuilder out = new StringBuilder();
+            try {
+                Process process = LinuxEnvironment.startCommand(this, command, workingDirectory);
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) out.append(line).append("\n");
+                }
+                int code = process.waitFor();
+                out.append("[exit ").append(code).append("]");
+            } catch (Exception e) { out.append("Linux error: ").append(e.getMessage()); }
+            final String result = out.toString();
+            runOnUiThread(() -> { if (!result.isEmpty()) print(result); prompt(); });
+        });
+    }
+
     private void runShell(String command) {
+        if (linuxMode) { runLinuxCommand(command, linuxCwd); return; }
         status.setText("Running…");
         worker.execute(() -> {
             StringBuilder out = new StringBuilder();
