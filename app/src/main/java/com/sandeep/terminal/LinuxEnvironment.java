@@ -175,7 +175,7 @@ public final class LinuxEnvironment {
         for (int i = directories.size() - 1; i >= 0; i--) {
             File dir = directories.get(i);
             // Rootfs directories remain traversable by the app UID under PRoot.
-            if (!dir.setReadable(true, false) || !dir.setExecutable(true, false)) {
+            if (!dir.setReadable(true, true) || !dir.setWritable(true, true) || !dir.setExecutable(true, true)) {
                 chmod(dir, 0755);
             }
         }
