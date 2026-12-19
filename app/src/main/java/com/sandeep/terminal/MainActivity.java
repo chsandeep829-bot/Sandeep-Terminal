@@ -14,6 +14,9 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import com.chaquo.python.Python;
+import com.chaquo.python.android.AndroidPlatform;
+import com.chaquo.python.PyObject;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.BufferedReader;
@@ -38,6 +41,8 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("terminal", MODE_PRIVATE);
+        try { if (!Python.isStarted()) Python.start(new AndroidPlatform(this)); }
+        catch (Exception e) { android.util.Log.e("SandeepTerminal", "Python startup failed", e); }
         currentDir = getExternalFilesDir(null);
         if (currentDir == null) currentDir = getFilesDir();
         buildUi();
@@ -124,7 +129,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (command.equals("help")) {
-            print("Commands:\n  help          Show this help\n  clear         Clear terminal\n  pwd           Show current directory\n  cd [path]     Change directory\n  ai [prompt]   Ask configured Ollama model\n  settings      Configure Ollama connection\n\nOther commands run using Android /system/bin/sh. This is not a full Linux distro; installed Android commands only.");
+            print("Commands:\n  help          Show this help\n  clear         Clear terminal\n  pwd           Show current directory\n  cd [path]     Change directory\n  ai [prompt]   Ask configured Ollama model\n  python       Open Python console\n  python file.py  Run a Python script\n  python -c CODE  Run Python code\n  pip list     List bundled Python packages\n  pip show NAME  Show package details\n  settings     Configure Ollama connection\n\nPython 3.13 is embedded. Shell commands use Android /system/bin/sh; a full Linux distro/package manager is not included yet.");
             return;
         }
         if (command.equals("settings")) { showSettings(); return; }
@@ -144,6 +149,67 @@ public class MainActivity extends Activity {
             return;
         }
         runShell(command);
+    }
+
+    private void runPythonCommand(String args) {
+        if (args.equals("--version") || args.equals("-V")) { runPythonHelper("version"); return; }
+        if (args.startsWith("-c ")) {
+            String code = args.substring(3).trim();
+            if ((code.startsWith("\"") && code.endsWith("\"")) || (code.startsWith("'") && code.endsWith("'"))) code = code.substring(1, code.length() - 1);
+            executePython(code);
+            return;
+        }
+        File script = new File(args);
+        if (!script.isAbsolute()) script = new File(currentDir, args);
+        if (!script.isFile()) { print("python: file not found: " + args); return; }
+        try {
+            byte[] bytes = java.nio.file.Files.readAllBytes(script.toPath());
+            executePython(new String(bytes, StandardCharsets.UTF_8));
+        } catch (Exception e) { print("Python file error: " + e.getMessage()); }
+    }
+
+    private void executePython(String code) {
+        worker.execute(() -> {
+            String result;
+            try {
+                if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
+                PyObject runtime = Python.getInstance().getModule("terminal_runtime");
+                result = runtime.callAttr("run_code", code, currentDir.getAbsolutePath()).toString();
+                if (result.isEmpty()) result = "(Python completed with no output)";
+            } catch (Exception e) { result = "Python error: " + e.getMessage(); }
+            final String output = result;
+            runOnUiThread(() -> { print(output); prompt(); });
+        });
+    }
+
+    private void runPythonHelper(String method, String argument) {
+        worker.execute(() -> {
+            String result;
+            try {
+                if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
+                PyObject runtime = Python.getInstance().getModule("terminal_runtime");
+                result = (argument == null) ? runtime.callAttr(method).toString()
+                        : runtime.callAttr(method, argument).toString();
+            } catch (Exception e) { result = "Python error: " + e.getMessage(); }
+            final String output = result;
+            runOnUiThread(() -> { print(output); prompt(); });
+        });
+    }
+
+    private void runPythonHelper(String method) { runPythonHelper(method, null); }
+
+    private void showPythonConsole() {
+        EditText editor = new EditText(this);
+        editor.setGravity(Gravity.TOP | Gravity.START);
+        editor.setMinLines(8);
+        editor.setSingleLine(false);
+        editor.setTypeface(Typeface.MONOSPACE);
+        editor.setHint("print('Hello from Python 3.13')");
+        new AlertDialog.Builder(this).setTitle("Python console")
+                .setView(editor)
+                .setNegativeButton("Close", null)
+                .setPositiveButton("Run", (dialog, which) -> executePython(editor.getText().toString()))
+                .show();
     }
 
     private void runShell(String command) {
