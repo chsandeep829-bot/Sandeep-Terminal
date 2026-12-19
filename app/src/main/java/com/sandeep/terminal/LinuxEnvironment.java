@@ -263,6 +263,12 @@ public final class LinuxEnvironment {
         try { Os.chmod(file.getAbsolutePath(), mode & 07777); } catch (Exception ignored) {}
     }
 
+    public static boolean isEngineAvailable(Context context) {
+        File nativeDir = new File(context.getApplicationInfo().nativeLibraryDir);
+        return new File(nativeDir, "libproot.so").isFile()
+                && new File(nativeDir, "libproot-loader.so").isFile();
+    }
+
     public static Process startCommand(Context context, String command, String workingDirectory) throws Exception {
         File root = rootfs(context);
         if (!isInstalled(context)) throw new IllegalStateException("Debian is not installed. Run: linux install");
