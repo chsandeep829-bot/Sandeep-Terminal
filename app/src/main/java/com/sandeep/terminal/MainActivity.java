@@ -23,6 +23,8 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.ByteArrayOutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -188,8 +190,13 @@ public class MainActivity extends Activity {
         if (!script.isAbsolute()) script = new File(currentDir, args);
         if (!script.isFile()) { print("python: file not found: " + args); return; }
         try {
-            byte[] bytes = java.nio.file.Files.readAllBytes(script.toPath());
-            executePython(new String(bytes, StandardCharsets.UTF_8));
+            try (FileInputStream in = new FileInputStream(script);
+                 ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
+                byte[] chunk = new byte[8192];
+                int count;
+                while ((count = in.read(chunk)) != -1) buffer.write(chunk, 0, count);
+                executePython(buffer.toString("UTF-8"));
+            }
         } catch (Exception e) { print("Python file error: " + e.getMessage()); }
     }
 
