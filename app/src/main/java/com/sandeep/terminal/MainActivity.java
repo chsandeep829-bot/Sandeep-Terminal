@@ -159,6 +159,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (linuxMode) {
+            if (command.startsWith("ai ")) { askOllama(command.substring(3).trim()); return; }
             if (command.equals("pwd")) { print(linuxCwd); return; }
             if (command.equals("cd") || command.startsWith("cd ")) {
                 String target = command.length() > 2 ? command.substring(2).trim() : "/root";
