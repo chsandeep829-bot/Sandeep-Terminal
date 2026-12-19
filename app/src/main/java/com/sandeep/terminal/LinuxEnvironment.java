@@ -1,6 +1,9 @@
 package com.sandeep.terminal;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
 import android.os.Build;
 import android.system.Os;
 import android.system.OsConstants;
@@ -74,7 +77,7 @@ public final class LinuxEnvironment {
         try {
             if (progress != null) progress.accept("Extracting Debian root filesystem. This may take several minutes...");
             extractRootfs(archive, staging, progress);
-            configureRootfs(staging);
+            configureRootfs(context, staging);
             File marker = new File(staging, ".sandeep-terminal-rootfs");
             writeText(marker, "Debian Bookworm / termux-proot-distro v4.7.0\n");
             deleteRecursively(target);
@@ -207,13 +210,13 @@ public final class LinuxEnvironment {
         return new File(root.getAbsoluteFile(), relative);
     }
 
-    private static void configureRootfs(File root) throws Exception {
+    private static void configureRootfs(Context context, File root) throws Exception {
         File etc = new File(root, "etc");
         File apt = new File(etc, "apt/apt.conf.d");
         apt.mkdirs();
         File resolver = new File(etc, "resolv.conf");
         resolver.delete();
-        writeText(resolver, "nameserver 8.8.8.8\nnameserver 1.1.1.1\n");
+        writeText(resolver, resolverText(context));
         writeText(new File(etc, "hosts"), "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n");
         writeText(new File(apt, "99sandeep-terminal"), "APT::Sandbox::User \"root\";\n");
         new File(root, "root").mkdirs();
@@ -223,6 +226,28 @@ public final class LinuxEnvironment {
         new File(root, "sys").mkdirs();
         new File(root, "dev/shm").mkdirs();
         chmod(new File(root, "tmp"), 01777);
+    }
+
+    private static String resolverText(Context context) {
+        StringBuilder text = new StringBuilder();
+        try {
+            ConnectivityManager manager = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network network = manager == null ? null : manager.getActiveNetwork();
+            LinkProperties properties = manager == null || network == null ? null : manager.getLinkProperties(network);
+            if (properties != null) {
+                for (java.net.InetAddress dns : properties.getDnsServers()) {
+                    text.append("nameserver ").append(dns.getHostAddress()).append("\n");
+                }
+            }
+        } catch (Exception ignored) {}
+        if (text.length() == 0) text.append("nameserver 8.8.8.8\nnameserver 1.1.1.1\n");
+        return text.toString();
+    }
+
+    private static void refreshResolver(Context context, File root) throws Exception {
+        File resolver = new File(root, "etc/resolv.conf");
+        resolver.delete();
+        writeText(resolver, resolverText(context));
     }
 
     private static void writeText(File file, String value) throws Exception {
@@ -250,6 +275,7 @@ public final class LinuxEnvironment {
         }
         File temp = new File(context.getCacheDir(), "proot-tmp");
         temp.mkdirs();
+        refreshResolver(context, root);
 
         List<String> args = new ArrayList<>();
         args.add(proot.getAbsolutePath());
