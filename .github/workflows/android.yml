@@ -26,7 +26,14 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Cache Android PRoot engine
+        id: proot-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs
+          key: proot-ndk29-${{ hashFiles('scripts/proot/**') }}
       - name: Build Android PRoot engine
+        if: steps.proot-cache.outputs.cache-hit != 'true'
         run: ABIS="arm64-v8a x86_64" bash scripts/proot/build.sh
       - name: Build debug APK
         run: gradle :app:assembleDebug
