@@ -30,10 +30,10 @@ This is a PRoot-based Linux userspace, not a virtual machine or a rooted Android
 - Android shell commands are limited to the utilities available on Android.
 - Python is embedded in the app, not exposed as a standalone Linux executable.
 - `pip install` at runtime is not enabled. Python packages must currently be added as Android-compatible wheels in `app/build.gradle` and included in a new APK. Packages containing native extensions must have Android-compatible builds.
-- There is not yet a Linux root filesystem, `apt`/Termux `pkg` package manager, or complete set of Linux command-line packages.
+- Debian's `apt` package manager is available in Linux mode. Termux's separate `pkg` repository is not bundled; install Linux tools with `apt install ...`.
 - PRoot fakes root identity for Linux userland operations, but the process still has the Android app's UID. Kernel features, systemd, Docker daemon, kernel modules, and commands needing real root will not work.\n- PRoot requires Android/kernel support for ptrace; some OEM builds may block it.\n- The app's current UI runs commands one at a time; it is not yet a full interactive PTY terminal with job control, terminal resizing, or persistent background processes.\n- Debian rootfs uses app-private internal storage and requires several hundred MB of free space.
 
-A full Linux environment is a separate milestone requiring a compatible ARM64 userspace and process/runtime integration (for example, a PRoot-based distribution). Linux packages are not interchangeable with Android Python wheels.
+The Debian userspace is now integrated, but the app is not yet a complete Termux replacement: a real interactive PTY terminal, persistent foreground/background sessions, terminal resizing, and interactive editors are still future work. Linux packages and Android Python wheels are separate environments.
 
 ## Build
 
