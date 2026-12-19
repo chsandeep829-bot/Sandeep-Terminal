@@ -196,13 +196,15 @@ public final class LinuxEnvironment {
     }
 
     private static File safeChild(File root, String relative) throws Exception {
-        File base = root.getCanonicalFile();
-        File child = new File(base, relative).getCanonicalFile();
-        String prefix = base.getPath() + File.separator;
-        if (!child.getPath().equals(base.getPath()) && !child.getPath().startsWith(prefix)) {
+        // Validate archive names lexically. Canonical paths would follow legitimate Debian
+        // symlinks such as /bin -> /usr/bin and incorrectly resolve them against Android's /.
+        if (relative == null || relative.startsWith("/") || relative.indexOf('\0') >= 0) {
             throw new SecurityException("Unsafe path in Debian archive: " + relative);
         }
-        return child;
+        for (String part : relative.split("/")) {
+            if (part.equals("..")) throw new SecurityException("Unsafe path in Debian archive: " + relative);
+        }
+        return new File(root.getAbsoluteFile(), relative);
     }
 
     private static void configureRootfs(File root) throws Exception {
