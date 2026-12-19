@@ -1,8 +1,14 @@
 # Sandeep Terminal
 
-An Android terminal application with Android-shell commands, embedded Python 3.13, common Python libraries, and optional Ollama chat.
+An Android terminal application with a no-root Debian userspace via PRoot, Android-shell mode, embedded Python 3.13, common Python libraries, and optional Ollama chat.
 
 ## Implemented
+
+- Optional Debian Bookworm ARM64/x86_64 root filesystem installed on first use, with SHA-256 verification.
+- Android-native PRoot engine built from pinned Termux PRoot and Samba talloc sources in GitHub Actions.
+- `linux install`, `linux status`, `linux start`, `linux stop`, and `linux run CMD` commands.
+- In Linux mode, ordinary commands run in Debian through PRoot; use `linux stop` to return to Android shell.
+- Debian package manager (`apt`) can install packages inside the Debian root filesystem after `apt update`.
 
 - Android app shell using the app's normal Android UID (no root required).
 - Runs available Android `/system/bin/sh` commands.
@@ -19,17 +25,20 @@ An Android terminal application with Android-shell commands, embedded Python 3.1
 
 ## Important limitations
 
-This release is **not yet a full Termux/Linux replacement**.
+This is a PRoot-based Linux userspace, not a virtual machine or a rooted Android device.
 
 - Android shell commands are limited to the utilities available on Android.
 - Python is embedded in the app, not exposed as a standalone Linux executable.
 - `pip install` at runtime is not enabled. Python packages must currently be added as Android-compatible wheels in `app/build.gradle` and included in a new APK. Packages containing native extensions must have Android-compatible builds.
 - There is not yet a Linux root filesystem, `apt`/Termux `pkg` package manager, or complete set of Linux command-line packages.
-- No root access is provided.
+- PRoot fakes root identity for Linux userland operations, but the process still has the Android app's UID. Kernel features, systemd, Docker daemon, kernel modules, and commands needing real root will not work.\n- PRoot requires Android/kernel support for ptrace; some OEM builds may block it.\n- The app's current UI runs commands one at a time; it is not yet a full interactive PTY terminal with job control, terminal resizing, or persistent background processes.\n- Debian rootfs uses app-private internal storage and requires several hundred MB of free space.
 
 A full Linux environment is a separate milestone requiring a compatible ARM64 userspace and process/runtime integration (for example, a PRoot-based distribution). Linux packages are not interchangeable with Android Python wheels.
 
 ## Build
+
+The CI workflow installs Android NDK 29 and builds the PRoot executable and loaders for ARM64 and x86_64 before assembling the APK. See `THIRD_PARTY_NOTICES.md` for PRoot/talloc licensing and source provenance.
+
 
 Open in Android Studio with JDK 17, or run:
 
