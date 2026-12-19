@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         currentDir = getExternalFilesDir(null);
         if (currentDir == null) currentDir = getFilesDir();
         buildUi();
-        print("Sandeep Terminal 1.1.0\nAndroid app shell • type 'help' for commands.\n");
+        print("Sandeep Terminal 1.2.0\nAndroid app shell • type 'help' for commands.\n");
         prompt();
     }
 
@@ -139,12 +139,16 @@ public class MainActivity extends Activity {
         }
         if (command.equals("settings")) { showSettings(); return; }
         if (command.equals("linux") || command.equals("linux status")) {
-            print("Debian: " + (LinuxEnvironment.isInstalled(this) ? "installed" : "not installed") + "\nMode: " + (linuxMode ? "Linux" : "Android") + "\nUse linux install, then linux start.");
+            print("Debian: " + (LinuxEnvironment.isInstalled(this) ? "installed" : "not installed")
+                    + "\nPRoot engine: " + (LinuxEnvironment.isEngineAvailable(this) ? "available" : "missing")
+                    + "\nMode: " + (linuxMode ? "Linux" : "Android")
+                    + "\nUse linux install, then linux start.");
             return;
         }
         if (command.equals("linux install")) { installLinux(); return; }
         if (command.equals("linux start")) {
             if (!LinuxEnvironment.isInstalled(this)) { print("Debian is not installed. Run: linux install"); return; }
+            if (!LinuxEnvironment.isEngineAvailable(this)) { print("PRoot engine is missing from this APK. Install the latest successful GitHub Actions build."); return; }
             linuxMode = true; linuxCwd = "/root";
             print("Debian mode enabled. Commands now run inside Debian. Type linux stop to return to Android shell.");
             prompt(); return;
