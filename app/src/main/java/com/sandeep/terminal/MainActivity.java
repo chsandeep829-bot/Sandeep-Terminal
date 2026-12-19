@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
         currentDir = getExternalFilesDir(null);
         if (currentDir == null) currentDir = getFilesDir();
         buildUi();
-        print("Sandeep Terminal 1.0.0\nAndroid app shell • type 'help' for commands.\n");
+        print("Sandeep Terminal 1.1.0\nAndroid app shell • type 'help' for commands.\n");
         prompt();
     }
 
@@ -143,6 +143,31 @@ public class MainActivity extends Activity {
                 if (next.isDirectory()) currentDir = next; else print("cd: directory not found: " + target);
             }
             prompt(); return;
+        }
+        if (command.equals("python") || command.equals("python3")) {
+            showPythonConsole();
+            return;
+        }
+        if (command.startsWith("python ") || command.startsWith("python3 ")) {
+            String args = command.substring(command.indexOf(' ') + 1).trim();
+            runPythonCommand(args);
+            return;
+        }
+        if (command.equals("pip") || command.equals("pip list")) {
+            runPythonHelper("package_list");
+            return;
+        }
+        if (command.startsWith("pip show ")) {
+            runPythonHelper("package_info", command.substring(9).trim());
+            return;
+        }
+        if (command.startsWith("pip install ")) {
+            print("Runtime pip installation is not enabled. Add an Android-compatible package in app/build.gradle and rebuild the APK.");
+            return;
+        }
+        if (command.equals("pip --version")) {
+            print("Use pip list or pip show NAME to inspect bundled Python packages.");
+            return;
         }
         if (command.startsWith("ai ")) {
             askOllama(command.substring(3).trim());
